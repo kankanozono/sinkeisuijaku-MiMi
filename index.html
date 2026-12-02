@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MiMiProduction 神経衰弱</title>
+<style>
+  :root {
+    --primary: #ff6b9d;
+    --primary-dark: #e05283;
+    --bg: #fff5f8;
+    --card-back: linear-gradient(135deg, #ff7eb3 0%, #ff758c 100%);
+    --text: #333;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100dvh;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Kaku Gothic ProN", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+  }
+
+  /* ヘッダー */
+  header {
+    width: 100%;
+    max-width: 480px;
+    min-height: 44px;
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    background: #fff;
+    padding: 6px 12px;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  }
+  h1 {
+    font-size: 0.9rem;
+    color: var(--primary-dark);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .stats {
+    display: flex;
+    gap: 10px;
+    font-weight: bold;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .timer { color: #d6336c; font-variant-numeric: tabular-nums; }
+
+  /* クリア時のヘッダー結果表示 */
+  .header-result {
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+    line-height: 1.25;
+  }
+  .header-result.active { display: flex; }
+  .header-result-time {
+    font-size: 0.82rem;
+    font-weight: bold;
+    color: #b91c1c;
+  }
+  .header-result-rank {
+    font-size: 0.7rem;
+    font-weight: bold;
+    background: linear-gradient(135deg, #ffd43b, #fcc419);
+    color: #5c3c00;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-top: 2px;
+  }
+
+  /* メインエリア */
+  .main-container {
+    width: 100%;
+    max-width: 480px;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  /* 4列 × 5行 = 20枚 */
+  .board {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 6px;
+    width: 100%;
+    height: 100%;
+    perspective: 1000px;
+  }
+
+  .card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    transition: transform 0.3s ease, opacity 0.25s ease;
+  }
+  .card.flipped { transform: rotateY(180deg); }
+  .card.matched { opacity: 0; pointer-events: none; }
+
+  .card-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .card-back {
+    background: var(--card-back);
+    color: #fff;
+    font-weight: bold;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    border: 2px solid #fff;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .card-front {
+    background: #fff;
+    transform: rotateY(180deg);
+    border: 2px solid var(--primary);
+  }
+  .card-front img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* 名前入力モーダル */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 16px;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 16px;
+    padding: 18px;
+    width: 100%;
+    max-width: 310px;
+    text-align: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+  }
+  .modal img {
+    width: 105px;
+    height: 135px;
+    object-fit: cover;
+    border-radius: 10px;
+    margin: 8px auto;
+    border: 3px solid var(--primary);
+  }
+  .modal p { font-size: 0.9rem; font-weight: bold; }
+  .modal input {
+    width: 100%;
+    padding: 10px;
+    font-size: 1rem;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    text-align: center;
+    margin: 8px 0 10px;
+    outline: none;
+  }
+  .modal input:focus { border-color: var(--primary); }
+
+  .btn {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 11px 16px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    border-radius: 10px;
+    cursor: pointer;
+    width: 100%;
+    transition: background 0.2s;
+  }
+  .btn:hover { background: var(--primary-dark); }
+
+  /* トースト通知 */
+  .toast {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #333;
+    color: #fff;
+    padding: 9px 18px;
+    border-radius: 999px;
+    font-weight: bold;
+    font-size: 0.84rem;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: #e03131; }
+  .toast.success { background: #2f9e44; }
+
+  /* クリスマス仕様のクリア＆紹介ページ（1ページ統合） */
+  .info-screen {
+    display: none;
+    width: 100%;
+    height: 100%;
+    border-radius: 16px;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background:
+      radial-gradient(circle at 12% 10%, rgba(255,255,255,0.22) 2px, transparent 3px),
+      radial-gradient(circle at 88% 18%, rgba(255,255,255,0.22) 2px, transparent 3px),
+      radial-gradient(circle at 25% 82%, rgba(255,255,255,0.18) 2px, transparent 3px),
+      radial-gradient(circle at 78% 72%, rgba(255,255,255,0.18) 2px, transparent 3px),
+      linear-gradient(160deg, #b91c1c 0%, #991b1b 48%, #14532d 100%);
+    border: 2px solid #facc15;
+    color: #fff;
+  }
+  .info-screen.active { display: flex; }
+
+  .promo-box {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.96);
+    border: 2px solid #facc15;
+    border-radius: 12px;
+    padding: 9px 10px;
+    text-align: left;
+    color: #333;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+  }
+  .promo-box h2 { font-size: 0.84rem; color: #b91c1c; margin-bottom: 3px; }
+  .promo-box p { font-size: 0.72rem; line-height: 1.35; margin-bottom: 7px; }
+  .official-x-link {
+    display: block;
+    text-align: center;
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    color: #fff;
+    border: 1.5px solid #facc15;
+    text-decoration: none;
+    font-weight: bold;
+    padding: 6px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+  }
+
+  .member-section {
+    width: 100%;
+  }
+  .member-grid-title {
+    font-size: 0.76rem;
+    font-weight: bold;
+    color: #fef08a;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.45);
+    margin: 2px 0 5px;
+  }
+  /* 5列 × 2行 = 10人 */
+  .member-links {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+  .member-card-link {
+    text-decoration: none;
+    color: var(--text);
+    background: #f8f9fa;
+    border-radius: 8px;
+    padding: 3px 2px;
+    border: 2px solid #eee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.25);
+  }
+  .member-card-link img {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 5px;
+    margin-bottom: 2px;
+  }
+  .member-card-link span { font-size: 0.65rem; font-weight: bold; line-height: 1.2; }
+  .member-card-link small { font-size: 0.53rem; color: #0284c7; font-weight: bold; }
+
+  .bottom-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .official-site-link {
+    display: block;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.95);
+    color: #14532d;
+    border: 1.5px solid #facc15;
+    text-decoration: none;
+    font-weight: bold;
+    padding: 7px;
+    border-radius: 9px;
+    font-size: 0.78rem;
+  }
+  .xmas-back-btn {
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    border: 1.5px solid #facc15;
+    color: #fff;
+    padding: 9px 16px;
+    font-size: 0.88rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="gameTitle">MiMiProduction 神経衰弱</h1>
+  <div class="stats" id="playStats">
+    <span>残り: <span id="remain">10</span>組</span>
+    <span class="timer" id="timer">0.0秒</span>
+  </div>
+  <div class="header-result" id="headerResult">
+    <div class="header-result-time" id="headerTime">🎉 クリア：0.0秒</div>
+    <div class="header-result-rank" id="headerRank">称号</div>
+  </div>
+</header>
+
+<div class="main-container">
+  <!-- ゲーム盤面 -->
+  <div class="board" id="board"></div>
+
+  <!-- クリア後1ページ統合画面（クリスマス仕様イベント告知・公式情報・X一覧） -->
+  <div class="info-screen" id="infoScreen">
+    <div class="promo-box">
+      <h2>🎄 12/13(日) クリスマスイベント開催！</h2>
+      <p id="eventText"></p>
+      <a id="officialXUrl" href="https://x.com/mimiproofficial" target="_blank" rel="noopener noreferrer" class="official-x-link">
+        公式X (@mimiproofficial) でイベント詳細を見る ↗
+      </a>
+    </div>
+
+    <div class="member-section">
+      <div class="member-grid-title">🎅 気になったメンバーをタップしてX(Twitter)へ！</div>
+      <div class="member-links" id="memberLinks"></div>
+    </div>
+
+    <div class="bottom-actions">
+      <a id="officialUrl" href="https://www.mimi-production.jp/#members" target="_blank" rel="noopener noreferrer" class="official-site-link">
+        公式サイトのメンバー紹介ページを見る ↗
+      </a>
+      <button class="btn xmas-back-btn" onclick="initGame()">もう一度遊ぶ</button>
+    </div>
+  </div>
+</div>
+
+<!-- 名前入力モーダル -->
+<div class="modal-overlay" id="nameModal">
+  <div class="modal">
+    <p>ペア成立！このメンバーの名前は？</p>
+    <img id="modalImg" src="" alt="メンバー写真">
+    <input type="text" id="nameInput" placeholder="ひらがなで入力" autocomplete="off">
+    <button class="btn" id="submitNameBtn">回答する</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ==========================================
+  // ★ 設定エリア
+  // ==========================================
+  const OFFICIAL_X_URL = "https://x.com/mimiproofficial";
+  const OFFICIAL_MEMBER_PAGE_URL = "https://www.mimi-production.jp/#members";
+  const EVENT_ANNOUNCEMENT = "12/13(日)のクリスマスイベントの詳細は公式X（@mimiproofficial）にて公開中！ぜひ遊びに来てください！";
+  const ENABLE_SECRET_SKIP = true;
+
+  const MEMBERS = [
+    { id: "minami", name: "みなみ", answers: ["みなみ", "わたなべみなみ"], img: "images/minami.jpg", twitter: "https://x.com/mnm_krt_27",    bg: "#b3e5fc", border: "#0288d1", text: "#01579b" },
+    { id: "nami",   name: "なみ",   answers: ["なみ", "すずきなみ"],       img: "images/nami.jpg",   twitter: "https://x.com/suzunamiii",    bg: "#f8bbd0", border: "#e91e63", text: "#880e4f" },
+    { id: "momoka", name: "ももか", answers: ["ももか"],                   img: "images/momoka.jpg", twitter: "https://x.com/mom___03",      bg: "#e6b8c2", border: "#ad6878", text: "#5c2b35" },
+    { id: "akane",  name: "あかね", answers: ["あかね"],                   img: "images/akane.jpg",  twitter: "https://x.com/akane_gurume",  bg: "#e3f2fd", border: "#64b5f6", text: "#1565c0" },
+    { id: "haibi",  name: "はいび", answers: ["はいび"],                   img: "images/haibi.jpg",  twitter: "https://x.com/ha_channox",    bg: "#a7f3d0", border: "#10b981", text: "#065f46" },
+    { id: "yuin",   name: "ゆいん", answers: ["ゆいん"],                   img: "images/yuin.jpg",   twitter: "https://x.com/yyuin__015",    bg: "#dcfce7", border: "#4ade80", text: "#166534" },
+    { id: "kohada", name: "こはだ", answers: ["こはだ"],                   img: "images/kohada.jpg", twitter: "https://x.com/kohada_0116",   bg: "#99f6e4", border: "#0d9488", text: "#115e59" },
+    { id: "omegu",  name: "おめぐ", answers: ["おめぐ"],                   img: "images/omegu.jpg",  twitter: "https://x.com/_mew00_",       bg: "#fed7aa", border: "#f97316", text: "#9a3412" },
+    { id: "nao",    name: "なお",   answers: ["なお", "こはるなお", "なおこはる"], img: "images/nao.jpg", twitter: "https://x.com/koharu_nao12", bg: "#f3e8ff", border: "#a855f7", text: "#6b21a8" },
+    { id: "sakura", name: "さくら", answers: ["さくら"],                   img: "images/sakura.jpg", twitter: "https://x.com/sakura_bancha", bg: "#fce7f3", border: "#f472b6", text: "#9d174d" }
+  ];
+
+  function getRankTitle(seconds) {
+    if (seconds < 20)  return "🏆 神速のMiMiプロマスター";
+    if (seconds < 40)  return "🥇 最古参級トップオタ";
+    if (seconds < 60)  return "🥈 現場の常連エース";
+    if (seconds < 80)  return "🥉 期待の推しメン発掘隊";
+    if (seconds < 100) return "✨ MiMiプロ見習いファン";
+    return "🌱 はじめてのMiMiプロ入門";
+  }
+  // ==========================================
+
+  let cards = [];
+  let flippedCards = [];
+  let matchedIds = new Set();
+  let isLocked = false;
+  let startTime = null;
+  let timerInterval = null;
+  let currentPairMember = null;
+  let toastTimeout = null;
+
+  const boardEl = document.getElementById("board");
+  const playStatsEl = document.getElementById("playStats");
+  const headerResultEl = document.getElementById("headerResult");
+  const headerTimeEl = document.getElementById("headerTime");
+  const headerRankEl = document.getElementById("headerRank");
+  const timerEl = document.getElementById("timer");
+  const remainEl = document.getElementById("remain");
+  const modalEl = document.getElementById("nameModal");
+  const modalImgEl = document.getElementById("modalImg");
+  const nameInputEl = document.getElementById("nameInput");
+  const infoScreenEl = document.getElementById("infoScreen");
+  const toastEl = document.getElementById("toast");
+
+  function openExternalLink(url) {
+    const win = window.open(url, "_blank", "noopener,noreferrer");
+    if (!win) {
+      window.location.href = url;
+    }
+  }
+
+  document.getElementById("officialXUrl").addEventListener("click", (e) => {
+    e.preventDefault();
+    openExternalLink(OFFICIAL_X_URL);
+  });
+
+  document.getElementById("officialUrl").addEventListener("click", (e) => {
+    e.preventDefault();
+    openExternalLink(OFFICIAL_MEMBER_PAGE_URL);
+  });
+
+  // 隠しコマンド：タイトル5回連続タップで即クリア画面へ
+  let titleTapCount = 0;
+  let titleTapTimer = null;
+  document.getElementById("gameTitle").addEventListener("click", () => {
+    if (!ENABLE_SECRET_SKIP) return;
+    if (boardEl.style.display === "none") return;
+
+    titleTapCount++;
+    clearTimeout(titleTapTimer);
+    titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 2000);
+
+    if (titleTapCount >= 5) {
+      titleTapCount = 0;
+      if (!startTime) startTime = Date.now() - 15300;
+      matchedIds = new Set(MEMBERS.map(m => m.id));
+      remainEl.textContent = "0";
+      finishGame();
+    }
+  });
+
+  function getFallbackImage(member) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400">
+      <rect width="100%" height="100%" fill="${member.bg}"/>
+      <text x="50%" y="50%" font-size="36" font-weight="bold" fill="${member.text}" text-anchor="middle" dominant-baseline="middle">${member.name}</text>
+    </svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function showToast(msg, type = "", duration = 1600) {
+    clearTimeout(toastTimeout);
+    toastEl.textContent = msg;
+    toastEl.className = `toast show ${type}`;
+    toastTimeout = setTimeout(() => { toastEl.classList.remove("show"); }, duration);
+  }
+
+  function shuffleArray(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+  }
+
+  function startTimer() {
+    if (startTime) return;
+    startTime = Date.now();
+    timerInterval = setInterval(() => {
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+      timerEl.textContent = `${elapsed}秒`;
+    }, 100);
+  }
+
+  function stopTimer() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+
+  function initGame() {
+    stopTimer();
+    startTime = null;
+    timerEl.textContent = "0.0秒";
+    matchedIds.clear();
+    flippedCards = [];
+    isLocked = false;
+    remainEl.textContent = MEMBERS.length;
+
+    playStatsEl.style.display = "flex";
+    headerResultEl.classList.remove("active");
+    infoScreenEl.classList.remove("active");
+    boardEl.style.display = "grid";
+
+    cards = shuffleArray([...MEMBERS, ...MEMBERS].map((m, idx) => ({
+      uid: idx,
+      revealed: false,
+      ...m
+    })));
+
+    renderBoard();
+  }
+
+  function renderBoard() {
+    boardEl.innerHTML = "";
+    cards.forEach((cardData) => {
+      const cardEl = document.createElement("div");
+      cardEl.className = "card";
+      cardEl.dataset.uid = cardData.uid;
+      cardEl.dataset.id = cardData.id;
+
+      if (matchedIds.has(cardData.id)) {
+        cardEl.classList.add("matched");
+      }
+
+      const backStyle = cardData.revealed
+        ? `background: ${cardData.bg}; border-color: ${cardData.border};`
+        : "";
+      const backContent = cardData.revealed ? "" : "MiMi";
+
+      cardEl.innerHTML = `
+        <div class="card-face card-back" style="${backStyle}">${backContent}</div>
+        <div class="card-face card-front" style="border-color: ${cardData.border};">
+          <img src="${cardData.img}" alt="member" onerror="this.src='${getFallbackImage(cardData)}'">
+        </div>
+      `;
+
+      cardEl.addEventListener("click", () => onCardClick(cardEl, cardData));
+      boardEl.appendChild(cardEl);
+    });
+  }
+
+  function onCardClick(cardEl, cardData) {
+    if (isLocked) return;
+    if (cardEl.classList.contains("flipped") || cardEl.classList.contains("matched")) return;
+
+    startTimer();
+
+    if (!cardData.revealed) {
+      cardData.revealed = true;
+      const backFace = cardEl.querySelector(".card-back");
+      backFace.style.background = cardData.bg;
+      backFace.style.borderColor = cardData.border;
+      backFace.textContent = "";
+    }
+
+    cardEl.classList.add("flipped");
+    flippedCards.push({ el: cardEl, data: cardData });
+
+    if (flippedCards.length === 2) {
+      isLocked = true;
+      const [first, second] = flippedCards;
+
+      if (first.data.id === second.data.id) {
+        currentPairMember = first.data;
+        setTimeout(() => {
+          modalImgEl.src = currentPairMember.img;
+          modalImgEl.style.borderColor = currentPairMember.border;
+          modalImgEl.onerror = () => { modalImgEl.src = getFallbackImage(currentPairMember); };
+          nameInputEl.value = "";
+          modalEl.classList.add("active");
+          nameInputEl.focus();
+        }, 350);
+      } else {
+        setTimeout(() => {
+          first.el.classList.remove("flipped");
+          second.el.classList.remove("flipped");
+          flippedCards = [];
+          isLocked = false;
+        }, 650);
+      }
+    }
+  }
+
+  function normalizeName(str) {
+    return str
+      .replace(/[\s ]+/g, "")
+      .replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
+  }
+
+  function checkAnswer() {
+    if (!currentPairMember) return;
+    const answer = normalizeName(nameInputEl.value);
+    const correctName = currentPairMember.name;
+    modalEl.classList.remove("active");
+
+    if (currentPairMember.answers.includes(answer)) {
+      showToast(`正解！「${correctName}」クリア！`, "success", 1600);
+      matchedIds.add(currentPairMember.id);
+      flippedCards.forEach(c => c.el.classList.add("matched"));
+      flippedCards = [];
+      currentPairMember = null;
+      isLocked = false;
+
+      const remaining = MEMBERS.length - matchedIds.size;
+      remainEl.textContent = remaining;
+
+      if (remaining === 0) {
+        finishGame();
+      }
+    } else {
+      showToast(`不正解！正解は「${correctName}」でした！シャッフルします`, "error", 2200);
+      flippedCards = [];
+      currentPairMember = null;
+
+      setTimeout(() => {
+        const unmatchedCards = shuffleArray(cards.filter(c => !matchedIds.has(c.id)));
+        let idx = 0;
+        cards = cards.map(c => matchedIds.has(c.id) ? c : unmatchedCards[idx++]);
+        renderBoard();
+        isLocked = false;
+      }, 1200);
+    }
+  }
+
+  document.getElementById("submitNameBtn").addEventListener("click", checkAnswer);
+  nameInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") checkAnswer();
+  });
+
+  function finishGame() {
+    stopTimer();
+    const totalSeconds = parseFloat(((Date.now() - startTime) / 1000).toFixed(1));
+
+    setTimeout(() => {
+      boardEl.style.display = "none";
+      playStatsEl.style.display = "none";
+
+      // ヘッダー右側にクリアタイム＆称号を表示
+      headerTimeEl.textContent = `🎉 クリア：${totalSeconds}秒`;
+      headerRankEl.textContent = getRankTitle(totalSeconds);
+      headerResultEl.classList.add("active");
+
+      // クリア＆紹介統合ページを直接表示
+      infoScreenEl.classList.add("active");
+      document.getElementById("eventText").textContent = EVENT_ANNOUNCEMENT;
+      document.getElementById("officialXUrl").href = OFFICIAL_X_URL;
+      document.getElementById("officialUrl").href = OFFICIAL_MEMBER_PAGE_URL;
+
+      const linksContainer = document.getElementById("memberLinks");
+      linksContainer.innerHTML = "";
+      MEMBERS.forEach(m => {
+        const a = document.createElement("a");
+        a.href = m.twitter;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.className = "member-card-link";
+        a.style.borderColor = m.border;
+        a.style.background = m.bg;
+        a.innerHTML = `
+          <img src="${m.img}" alt="${m.name}" onerror="this.src='${getFallbackImage(m)}'">
+          <span>${m.name}</span>
+          <small>X(Twitter) ↗</small>
+        `;
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          openExternalLink(m.twitter);
+        });
+        linksContainer.appendChild(a);
+      });
+    }, 300);
+  }
+
+  initGame();
+</script>
+</body>
+</html>
